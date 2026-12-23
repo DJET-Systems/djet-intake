@@ -736,6 +736,9 @@ button, input, select, textarea {
   font-family: var(--font-mono);
   font-size: 0.68rem;
   line-height: 1.4;
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
 }
 
 .swatch-meta strong {
