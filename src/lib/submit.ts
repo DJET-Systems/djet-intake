@@ -36,60 +36,7 @@ export async function transmitBrief(
     return { ok: true, mode: 'manual', message: 'Submission ignored.' };
   }
 
-  const tasks: Array<{ name: string; run: () => Promise<void> }> = [];
-
-  // 1. Custom DJET webhook (Google Apps Script -> Google Sheets + multi-email Gmail)
-  if (CUSTOM_WEBHOOK_URL) {
-    tasks.push({
-      name: 'sheet_relay',
-      run: async () => {
-        const resp = await fetch(CUSTOM_WEBHOOK_URL, {
-          method: 'POST',
-          // text/plain skips CORS OPTIONS preflight on Google Apps Script web apps
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ ...payload, markdownBrief }),
-        });
-        const text = await resp.text().catch(() => '');
-        let parsed: { ok?: boolean; error?: string } = {};
-        try {
-          parsed = text ? JSON.parse(text) : {};
-        } catch {
-          parsed = {};
-        }
-        if (!resp.ok || parsed.ok === false) {
-          throw new Error(parsed.error || `Webhook HTTP ${resp.status}`);
-        }
-      },
-    });
-  }
-
-  // 2. Web3Forms relay (uses FormData per official snippet to avoid CORS OPTIONS preflight)
-  if (WEB3FORMS_KEY) {
-    tasks.push({
-      name: 'web3forms',
-      run: async () => {
-        const comp = String(payload.answers.company_name_en || payload.answers.company_name_ar || 'New Client');
-        const fd = new FormData();
-        fd.append('access_key', WEB3FORMS_KEY);
-        fd.append('subject', `[DJET Intake ${payload.meta.reference}] ${comp}`);
-        fd.append('from_name', 'DJET Systems — Discovery Portal');
-        fd.append('name', String(payload.answers.contact_name || comp));
-        fd.append('email', String(payload.answers.contact_email || CONTACT_EMAIL));
-        fd.append('message', markdownBrief);
-
-        const resp = await fetch('https://api.web3forms.com/submit', {
-          method: 'POST',
-          body: fd,
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data?.success) {
-          throw new Error(String(data?.message || `HTTP ${resp.status}`));
-        }
-      },
-    });
-  }
-
-  if (tasks.length === 0) {
+  if (!CUSTOM_WEBHOOK_URL && !WEB3FORMS_KEY) {
     return {
       ok: false,
       mode: 'manual',
@@ -97,21 +44,65 @@ export async function transmitBrief(
     };
   }
 
-  const results = await Promise.allSettled(tasks.map((t) => t.run()));
-  const succeeded = tasks.filter((_, i) => results[i].status === 'fulfilled').map((t) => t.name);
-  const failed = tasks
-    .map((t, i) => (results[i].status === 'rejected' ? `${t.name}: ${String((results[i] as PromiseRejectedResult).reason?.message || results[i].reason)}` : null))
-    .filter((v): v is string => Boolean(v));
+  const errors: string[] = [];
 
-  if (succeeded.length === 0) {
-    throw new Error(failed.join(' | '));
+  // 1. Primary: DJET Google Apps Script relay (Google Sheets + multi-email Gmail; zero CORS preflight)
+  if (CUSTOM_WEBHOOK_URL) {
+    try {
+      const resp = await fetch(CUSTOM_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...payload, markdownBrief }),
+      });
+      const text = await resp.text().catch(() => '');
+      let parsed: { ok?: boolean; error?: string } = {};
+      try {
+        parsed = text ? JSON.parse(text) : {};
+      } catch {
+        parsed = {};
+      }
+      if (!resp.ok || parsed.ok === false) {
+        throw new Error(parsed.error || `Webhook HTTP ${resp.status}`);
+      }
+      return {
+        ok: true,
+        mode: 'webhook',
+        message: 'Brief saved & emailed to DJET Systems.',
+      };
+    } catch (err) {
+      errors.push(`sheet_relay: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
-  const mode: SubmitResult['mode'] = succeeded.includes('sheet_relay') ? 'webhook' : 'web3forms';
-  const note = failed.length > 0 ? ` (backup pending: ${failed.join(', ')})` : '';
-  return {
-    ok: true,
-    mode,
-    message: `Brief saved & emailed to DJET Systems via ${succeeded.join(' + ')}.${note}`,
-  };
+  // 2. Fallback: Web3Forms (FormData per official snippet; runs if Apps Script is unset or fails)
+  if (WEB3FORMS_KEY) {
+    try {
+      const comp = String(payload.answers.company_name_en || payload.answers.company_name_ar || 'New Client');
+      const fd = new FormData();
+      fd.append('access_key', WEB3FORMS_KEY);
+      fd.append('subject', `[DJET Intake ${payload.meta.reference}] ${comp}`);
+      fd.append('from_name', 'DJET Systems — Discovery Portal');
+      fd.append('name', String(payload.answers.contact_name || comp));
+      fd.append('email', String(payload.answers.contact_email || CONTACT_EMAIL));
+      fd.append('message', markdownBrief);
+
+      const resp = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        body: fd,
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.success) {
+        throw new Error(String(data?.message || `HTTP ${resp.status}`));
+      }
+      return {
+        ok: true,
+        mode: 'web3forms',
+        message: 'Brief transmitted to DJET Systems.',
+      };
+    } catch (err) {
+      errors.push(`web3forms: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  throw new Error(errors.join(' | '));
 }
