@@ -32,7 +32,7 @@ jobs:
       - name: Typecheck & Build
         env:
           VITE_WEB3FORMS_KEY: ${{ secrets.VITE_WEB3FORMS_KEY }}
-          VITE_INTAKE_WEBHOOK_URL: ${{ vars.VITE_INTAKE_WEBHOOK_URL }}
+          VITE_INTAKE_WEBHOOK_URL: ${{ secrets.VITE_INTAKE_WEBHOOK_URL || vars.VITE_INTAKE_WEBHOOK_URL }}
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL || 'anas@djet.online' }}
           VITE_WHATSAPP_NUMBER: ${{ vars.VITE_WHATSAPP_NUMBER }}
         run: npm run build

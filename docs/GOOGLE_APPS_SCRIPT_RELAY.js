@@ -7,16 +7,22 @@
  * 3. Deploy -> New deployment -> Web app:
  *      - Execute as: Me
  *      - Who has access: Anyone
- * 4. Copy the /exec Web App URL into GitHub Repo Settings -> Variables -> Actions:
- *      VITE_INTAKE_WEBHOOK_URL = https://script.google.com/macros/s/.../exec
+ * 4. Copy the /exec Web App URL into GitHub Repo Settings -> Secrets & variables -> Actions:
+ *      VITE_INTAKE_WEBHOOK_URL = https://script.google.com/macros/s/.../exec (Secret or Variable)
  * 5. Re-run the GitHub Pages workflow (or push to main).
+ *
+ * Updating this script later? In Apps Script: Deploy -> Manage deployments -> Edit -> New version -> Deploy.
  *
  * Every client brief submitted on intake.djet.online is:
  *  - Saved permanently as a structured row in Google Sheets
  *  - Emailed instantly to RECIPIENT_EMAIL with full Markdown Brief + JSON payload
  */
 
-const RECIPIENT_EMAIL = 'anas@djet.online';
+const RECIPIENT_EMAILS = [
+  'anas@djet.online',
+  'ansgrb@gmail.com',
+  'anasghareib@gmail.com',
+];
 const SHEET_NAME = 'Intakes';
 
 const HEADERS = [
@@ -99,14 +105,15 @@ function doPost(e) {
     ]);
 
     const subject = '[DJET Intake ' + ref + '] ' + (companyEn || companyAr || 'New Client');
+    const recipients = RECIPIENT_EMAILS.join(',');
     MailApp.sendEmail({
-      to: RECIPIENT_EMAIL,
-      replyTo: String(a.contact_email || RECIPIENT_EMAIL),
+      to: recipients,
+      replyTo: String(a.contact_email || RECIPIENT_EMAILS[0]),
       subject: subject,
       body: markdownBrief + '\n\n---\nLogged in Google Sheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
     });
 
-    return jsonReply({ ok: true, reference: ref });
+    return jsonReply({ ok: true, reference: ref, notified: RECIPIENT_EMAILS });
   } catch (err) {
     return jsonReply({ ok: false, error: String(err && err.message ? err.message : err) });
   }
