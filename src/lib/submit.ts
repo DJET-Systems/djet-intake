@@ -40,28 +40,40 @@ export async function transmitBrief(
   if (CUSTOM_WEBHOOK_URL) {
     const resp = await fetch(CUSTOM_WEBHOOK_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // Use text/plain so browsers skip CORS OPTIONS preflight on Google Apps Script web apps
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ ...payload, markdownBrief }),
     });
-    if (!resp.ok) {
-      throw new Error(`Webhook HTTP ${resp.status}`);
+    const text = await resp.text().catch(() => '');
+    let parsed: { ok?: boolean; error?: string } = {};
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = {};
     }
-    return { ok: true, mode: 'webhook', message: 'Brief transmitted to DJET Systems webhook.' };
+    if (!resp.ok || parsed.ok === false) {
+      throw new Error(parsed.error || `Webhook HTTP ${resp.status}`);
+    }
+    return { ok: true, mode: 'webhook', message: 'Brief saved & emailed to DJET Systems.' };
   }
 
   // 2. Otherwise use Web3Forms (same relay pattern as djet.online)
   if (WEB3FORMS_KEY) {
     const comp = String(payload.answers.company_name_en || payload.answers.company_name_ar || 'New Client');
-    const fd = new FormData();
-    fd.append('access_key', WEB3FORMS_KEY);
-    fd.append('subject', `[DJET Intake ${payload.meta.reference}] ${comp}`);
-    fd.append('from_name', 'DJET Systems — Discovery Portal');
-    fd.append('name', String(payload.answers.contact_name || comp));
-    fd.append('email', String(payload.answers.contact_email || CONTACT_EMAIL));
-    fd.append('message', markdownBrief);
-    fd.append('json_payload', JSON.stringify(payload));
+    const body = {
+      access_key: WEB3FORMS_KEY,
+      subject: `[DJET Intake ${payload.meta.reference}] ${comp}`,
+      from_name: 'DJET Systems — Discovery Portal',
+      name: String(payload.answers.contact_name || comp),
+      email: String(payload.answers.contact_email || CONTACT_EMAIL),
+      message: markdownBrief,
+    };
 
-    const resp = await fetch('https://api.web3forms.com/submit', { method: 'POST', body: fd });
+    const resp = await fetch('https://api.web3forms.com/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || !data?.success) {
       throw new Error(String(data?.message || `HTTP ${resp.status}`));

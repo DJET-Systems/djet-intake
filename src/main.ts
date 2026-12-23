@@ -719,9 +719,13 @@ function bindEvents() {
         text: res.message,
       };
     } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Unknown error';
       state.submitStatus = {
         kind: 'error',
-        text: `${t('تعذر الإرسال عبر الشبكة:', 'Network error:')} ${err instanceof Error ? err.message : 'Unknown error'}`,
+        text: `${t(
+          'تعذر الإرسال التلقائي في هذه اللحظة — استخدم أزرار «تحميل .MD / .JSON» أو «فتح البريد» أو «طباعة / PDF» لإرسال الطلب مباشرة:',
+          'Direct relay unavailable from this browser/origin — please use Download .MD / .JSON, Email Brief, or Print / PDF above:',
+        )} (${detail})`,
       };
     } finally {
       state.submitting = false;

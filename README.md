@@ -58,8 +58,8 @@ npm run build     # outputs dist/ for GitHub Pages / any static host
 2. In your DNS provider for `djet.online`, add:
    - **Type:** `CNAME` | **Name:** `intake` | **Value:** `djet-systems.github.io`
 3. In GitHub Repo **Settings → Secrets & variables → Actions**:
-   - *(Optional)* Secret `VITE_WEB3FORMS_KEY` (for instant email delivery via Web3Forms).
-   - *(Optional)* Variable `VITE_INTAKE_WEBHOOK_URL` (for custom Django / n8n / Apps Script endpoint).
+   - **Recommended (Zero CORS issues, logs every client in Google Sheets + emails you):** Deploy [`docs/GOOGLE_APPS_SCRIPT_RELAY.js`](docs/GOOGLE_APPS_SCRIPT_RELAY.js) as a Google Apps Script Web App (`Anyone`), and set Variable `VITE_INTAKE_WEBHOOK_URL`.
+   - *(Alternative)* Secret `VITE_WEB3FORMS_KEY` *(note: check Web3Forms domain allowlist if using a subdomain or `github.io` host)*.
    - *(Optional)* Variable `VITE_CONTACT_EMAIL` (defaults to `anas@djet.online`) & `VITE_WHATSAPP_NUMBER`.
 
 ---
