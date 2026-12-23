@@ -479,7 +479,7 @@ function render() {
     <header class="topbar">
       <div class="topbar-inner">
         <a class="brand-link" href="https://djet.online" target="_blank" rel="noopener">
-          <img src="/brand/logos/djet-horizontal-bone.svg" alt="DJET Systems" class="brand-logo" />
+          <img src="./brand/logos/djet-horizontal-bone.svg" alt="DJET Systems" class="brand-logo" />
           <span class="brand-tag">DISCOVERY PORTAL</span>
         </a>
         <div class="topbar-actions">
@@ -539,9 +539,9 @@ function render() {
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <img src="/brand/dividers/divider-bars-signal.svg" alt="" class="footer-divider" aria-hidden="true" />
+        <img src="./brand/dividers/divider-bars-signal.svg" alt="" class="footer-divider" aria-hidden="true" />
         <div class="footer-row">
-          <img src="/brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
+          <img src="./brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
           <div>
             <p class="mono" style="font-size:0.78rem;color:#F2F0EA;">DJET Systems · Permanence by Design</p>
             <p class="hash-line">sha256("Permanence by Design") = ${MOTTO_HASH}</p>

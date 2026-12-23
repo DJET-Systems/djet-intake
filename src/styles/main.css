@@ -8,42 +8,42 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/brand/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  src: url('../brand/fonts/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'IBM Plex Sans';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('/brand/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
+  src: url('../brand/fonts/ibm-plex-sans-latin-500-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'IBM Plex Sans';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('/brand/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
+  src: url('../brand/fonts/ibm-plex-sans-latin-600-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'IBM Plex Sans';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url('/brand/fonts/ibm-plex-sans-latin-700-normal.woff2') format('woff2');
+  src: url('../brand/fonts/ibm-plex-sans-latin-700-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'IBM Plex Mono';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('/brand/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+  src: url('../brand/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'IBM Plex Mono';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('/brand/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
+  src: url('../brand/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');
 }
 
 :root {
@@ -221,7 +221,7 @@ button, input, select, textarea {
 .hero {
   background:
     linear-gradient(180deg, rgba(10, 10, 10, 0.72) 0%, rgba(10, 10, 10, 0.96) 100%),
-    url('/brand/patterns/pattern-grid-dark.svg') center / cover no-repeat,
+    url('../brand/patterns/pattern-grid-dark.svg') center / cover no-repeat,
     var(--bg);
   border-bottom: 1px solid var(--line);
 }
