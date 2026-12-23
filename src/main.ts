@@ -447,7 +447,6 @@ function render() {
 
   const comp = computeCompletion(state.answers);
   const companyLabel = String(state.answers.company_name_en || state.answers.company_name_ar || '').trim();
-  const refCode = buildReferenceCode(state.answers);
 
   const navItems = visibleSections
     .map((sec, idx) => {
@@ -510,11 +509,6 @@ function render() {
             'أجب عن الأسئلة في ~8 دقائق لنصمّم ونبني موقعك أو لوحة التحكم أو نظام شركتك بدقة هندسية، مع حفظ تلقائي للمسودة ومستخرج مباشر لألوان الشعار.',
             'Complete this structured intake in ~8 minutes so DJET Systems can design and engineer your website, dashboard, or system with zero guesswork. Drafts auto-save locally.',
           )}</p>
-          <div class="meta-pill-row">
-            <span class="meta-pill">REF: <strong>${esc(refCode)}</strong></span>
-            <span class="meta-pill">HOST: <strong>intake.djet.online</strong></span>
-            <span class="meta-pill">MODE: <strong>${state.lang === 'ar' ? 'AR / RTL' : 'EN / LTR'}</strong></span>
-          </div>
           ${state.savedAt ? `<div class="draft-banner">● ${t(`تم الحفظ تلقائياً (${state.savedAt})`, `Draft auto-saved (${state.savedAt})`)}</div>` : ''}
         </div>
         <aside class="hero-stat">

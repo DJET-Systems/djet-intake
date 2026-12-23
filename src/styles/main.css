@@ -271,30 +271,6 @@ button, input, select, textarea {
   font-size: 0.96rem;
 }
 
-.meta-pill-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.15rem;
-}
-
-.meta-pill {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  padding: 0.3rem 0.65rem;
-  border: 1px solid var(--line);
-  background: rgba(28, 28, 27, 0.8);
-  color: var(--djet-bone);
-  border-radius: 3px;
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-.meta-pill strong {
-  color: var(--djet-signal);
-  font-weight: 500;
-}
-
 .hero-stat {
   border: 1px solid var(--line);
   background: var(--surface);
