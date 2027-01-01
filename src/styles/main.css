@@ -919,6 +919,56 @@ button, input, select, textarea {
   color: var(--djet-bone);
 }
 
+/* Signature Signal Orange Band + Footer */
+.signal-footer-band {
+  background: var(--djet-signal);
+  color: var(--djet-ink);
+  padding: 1.85rem 1.25rem;
+}
+
+.signal-band-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.signal-band-inner strong {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  font-weight: 700;
+  color: var(--djet-ink);
+}
+
+.signal-band-links {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.btn-band-ink {
+  background: var(--djet-ink);
+  color: var(--djet-bone);
+  padding: 0.58rem 1.05rem;
+  border-radius: 3px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.btn-band-outline {
+  border: 1.5px solid rgba(10, 10, 10, 0.55);
+  color: var(--djet-ink);
+  padding: 0.56rem 0.95rem;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--line);

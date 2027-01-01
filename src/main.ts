@@ -531,13 +531,28 @@ function render() {
       <div>${mainContent}</div>
     </main>
 
+    <section class="signal-footer-band">
+      <div class="signal-band-inner">
+        <div>
+          <div class="mono" style="font-size:0.72rem;letter-spacing:0.14em;color:rgba(10,10,10,0.75);">// DJET SYSTEMS · PERMANENCE BY DESIGN</div>
+          <strong>${t('تحتاج موقعاً أو نظاماً مصمماً للبقاء؟', 'Engineering systems designed to last.')}</strong>
+        </div>
+        <div class="signal-band-links">
+          <a href="https://djet.online/" target="_blank" rel="noopener" class="btn-band-ink">${t('زيارة موقع DJET Systems', 'Visit DJET.online')}</a>
+          <a href="mailto:${esc(CONTACT_EMAIL)}" class="btn-band-outline">${esc(CONTACT_EMAIL)}</a>
+        </div>
+      </div>
+    </section>
+
     <footer class="site-footer">
       <div class="footer-inner">
         <img src="./brand/dividers/divider-bars-signal.svg" alt="" class="footer-divider" aria-hidden="true" />
         <div class="footer-row">
-          <img src="./brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
+          <a href="https://djet.online/" target="_blank" rel="noopener">
+            <img src="./brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
+          </a>
           <div>
-            <p class="mono" style="font-size:0.78rem;color:#F2F0EA;">DJET Systems · Permanence by Design</p>
+            <p class="mono" style="font-size:0.78rem;color:#F2F0EA;">DJET Systems · Permanence by Design · <a href="https://djet.online/" style="color:#FF5A1F;">djet.online</a></p>
             <p class="hash-line">sha256("Permanence by Design") = ${MOTTO_HASH}</p>
           </div>
         </div>
