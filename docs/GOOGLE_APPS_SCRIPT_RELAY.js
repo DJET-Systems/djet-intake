@@ -1,31 +1,27 @@
 /**
- * DJET Systems — Free Intake Backend Relay (Google Sheets + Gmail Email)
+ * DJET Systems — Relay Backend (Google Sheets + Dual Gmail Delivery)
  *
- * Setup (60 seconds):
- * 1. Create a Google Sheet named "DJET Systems — Client Intakes".
- * 2. Open Extensions -> Apps Script, paste this file, and replace RECIPIENT_EMAIL if needed.
- * 3. Deploy -> New deployment -> Web app:
- *      - Execute as: Me
- *      - Who has access: Anyone
- * 4. Copy the /exec Web App URL into GitHub Repo Settings -> Secrets & variables -> Actions:
- *      VITE_INTAKE_WEBHOOK_URL = https://script.google.com/macros/s/.../exec (Secret or Variable)
- * 5. Re-run the GitHub Pages workflow (or push to main).
+ * Setup / Update:
+ * 1. Open your Google Apps Script project attached to the DJET Systems Google Sheet.
+ * 2. Replace the entire Code.gs contents with this file.
+ * 3. Deploy -> Manage deployments -> Edit (pencil icon) -> Version: New version -> Deploy.
  *
- * Updating this script later? In Apps Script: Deploy -> Manage deployments -> Edit -> New version -> Deploy.
+ * Handles both:
+ *  - intake.djet.online dossiers (logged to "Intakes" tab)
+ *  - djet.online Silent Dispatch ("Message Us", logged to "Dispatches" tab)
  *
- * Every client brief submitted on intake.djet.online is:
- *  - Saved permanently as a structured row in Google Sheets
- *  - Emailed instantly to RECIPIENT_EMAIL with full Markdown Brief + JSON payload
+ * Notifies strictly the configured Gmail recipients (no djet.online mailbox).
  */
 
 const RECIPIENT_EMAILS = [
-  'anas@djet.online',
-  'ansgrb@gmail.com',
   'anasghareib@gmail.com',
+  'ansgrb@gmail.com',
 ];
-const SHEET_NAME = 'Intakes';
 
-const HEADERS = [
+const INTAKE_SHEET = 'Intakes';
+const DISPATCH_SHEET = 'Dispatches';
+
+const INTAKE_HEADERS = [
   'Timestamp (UTC)',
   'Reference',
   'Company (EN)',
@@ -45,19 +41,29 @@ const HEADERS = [
   'Raw JSON',
 ];
 
+const DISPATCH_HEADERS = [
+  'Timestamp (UTC)',
+  'Reference',
+  'Sender / Organization',
+  'Return Channel (Email)',
+  'Message',
+  'Source URL',
+  'Raw JSON',
+];
+
 function jsonReply(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-function getOrCreateSheet() {
+function getOrCreateSheet(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
+  let sheet = ss.getSheetByName(name);
   if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
-    sheet.appendRow(HEADERS);
-    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
   }
   return sheet;
@@ -73,6 +79,39 @@ function doPost(e) {
     const data = JSON.parse(raw);
     const meta = data.meta || {};
     const a = data.answers || {};
+    const ref = String(meta.reference || '');
+    const markdownBrief = String(data.markdownBrief || '');
+    const recipients = RECIPIENT_EMAILS.join(',');
+    const replyAddr = String(a.contact_email || '').trim();
+    const mailOpts = { to: recipients };
+    if (replyAddr) {
+      mailOpts.replyTo = replyAddr;
+    }
+
+    if (data.kind === 'dispatch') {
+      const sender = String(a.contact_name || a.company_name_en || 'Anonymous');
+      const msg = String(a.extra_notes || markdownBrief);
+      const sheet = getOrCreateSheet(DISPATCH_SHEET, DISPATCH_HEADERS);
+      sheet.appendRow([
+        meta.submittedAt || new Date().toISOString(),
+        ref,
+        sender,
+        replyAddr,
+        msg,
+        String(meta.sourceUrl || ''),
+        JSON.stringify(data),
+      ]);
+
+      mailOpts.subject = '[DJET Dispatch ' + ref + '] ' + sender;
+      mailOpts.body =
+        markdownBrief +
+        '\n\n---\nLogged in Dispatches Sheet: ' +
+        SpreadsheetApp.getActiveSpreadsheet().getUrl();
+      MailApp.sendEmail(mailOpts);
+
+      return jsonReply({ ok: true, kind: 'dispatch', reference: ref, notified: RECIPIENT_EMAILS });
+    }
+
     const logo = data.logoAnalysis || null;
     const swatches = (logo && Array.isArray(logo.swatches))
       ? logo.swatches.map(function (s) { return s.hex; }).join(', ')
@@ -80,10 +119,8 @@ function doPost(e) {
     const scope = Array.isArray(a.project_types) ? a.project_types.join(', ') : String(a.project_types || '');
     const companyEn = String(a.company_name_en || '');
     const companyAr = String(a.company_name_ar || '');
-    const ref = String(meta.reference || '');
-    const markdownBrief = String(data.markdownBrief || '');
 
-    const sheet = getOrCreateSheet();
+    const sheet = getOrCreateSheet(INTAKE_SHEET, INTAKE_HEADERS);
     sheet.appendRow([
       meta.submittedAt || new Date().toISOString(),
       ref,
@@ -91,7 +128,7 @@ function doPost(e) {
       companyAr,
       String(a.sector || ''),
       String(a.contact_name || ''),
-      String(a.contact_email || ''),
+      replyAddr,
       String(a.contact_phone || ''),
       scope,
       String(a.surface_theme || ''),
@@ -104,16 +141,14 @@ function doPost(e) {
       JSON.stringify(data),
     ]);
 
-    const subject = '[DJET Intake ' + ref + '] ' + (companyEn || companyAr || 'New Client');
-    const recipients = RECIPIENT_EMAILS.join(',');
-    MailApp.sendEmail({
-      to: recipients,
-      replyTo: String(a.contact_email || RECIPIENT_EMAILS[0]),
-      subject: subject,
-      body: markdownBrief + '\n\n---\nLogged in Google Sheet: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
-    });
+    mailOpts.subject = '[DJET Intake ' + ref + '] ' + (companyEn || companyAr || 'New Client');
+    mailOpts.body =
+      markdownBrief +
+      '\n\n---\nLogged in Intakes Sheet: ' +
+      SpreadsheetApp.getActiveSpreadsheet().getUrl();
+    MailApp.sendEmail(mailOpts);
 
-    return jsonReply({ ok: true, reference: ref, notified: RECIPIENT_EMAILS });
+    return jsonReply({ ok: true, kind: 'intake', reference: ref, notified: RECIPIENT_EMAILS });
   } catch (err) {
     return jsonReply({ ok: false, error: String(err && err.message ? err.message : err) });
   }
