@@ -621,27 +621,20 @@ function render() {
       <div class="main-column">${mainContent}</div>
     </main>
 
-    <section class="signal-footer-band">
-      <div class="signal-band-inner">
-        <div>
-          <div class="signal-kicker mono">DJET SYSTEMS · PERMANENCE BY DESIGN</div>
-          <strong>${t('أنظمة خاصة مصممة لتبقى.', 'Some software launches. Some software lasts.')}</strong>
-        </div>
-        <div class="signal-band-links">
-          <a href="https://djet.online/" target="_blank" rel="noopener noreferrer" class="btn-band-ink">${t('العودة إلى djet.online &#8592;', 'Return to djet.online &#8594;')}</a>
-        </div>
-      </div>
-    </section>
-
     <footer class="site-footer">
       <div class="footer-inner">
         <img src="/brand/dividers/divider-bars-signal.svg" alt="" class="footer-divider" aria-hidden="true" />
         <div class="footer-row">
-          <a href="https://djet.online/" target="_blank" rel="noopener noreferrer">
-            <img src="/brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
-          </a>
-          <div class="footer-meta mono">
-            <p class="footer-motto">Permanence by Design · <a href="https://djet.online/" target="_blank" rel="noopener noreferrer">djet.online</a></p>
+          <div class="footer-brand">
+            <a href="https://djet.online/" target="_blank" rel="noopener noreferrer">
+              <img src="/brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
+            </a>
+            <p class="footer-motto mono">Permanence by Design.</p>
+          </div>
+          <div class="footer-actions">
+            <a href="https://djet.online/" target="_blank" rel="noopener noreferrer" class="btn-sweep btn-ghost-outline">
+              ${t('العودة إلى djet.online &#8592;', 'Return to djet.online &#8594;')}
+            </a>
           </div>
         </div>
       </div>
