@@ -8,7 +8,7 @@ export interface SubmitResult {
 
 const WEB3FORMS_KEY = (import.meta.env.VITE_WEB3FORMS_KEY ?? '').trim();
 const CUSTOM_WEBHOOK_URL = (import.meta.env.VITE_INTAKE_WEBHOOK_URL ?? '').trim();
-export const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL ?? 'anas@djet.online').trim();
+export const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL ?? '').trim();
 export const WHATSAPP_NUMBER = (import.meta.env.VITE_WHATSAPP_NUMBER ?? '').replace(/[^\d]/g, '');
 
 export function hasLiveRelay(): boolean {
@@ -81,9 +81,11 @@ export async function transmitBrief(
       const fd = new FormData();
       fd.append('access_key', WEB3FORMS_KEY);
       fd.append('subject', `[DJET Intake ${payload.meta.reference}] ${comp}`);
-      fd.append('from_name', 'DJET Systems — Discovery Portal');
+      fd.append('from_name', 'DJET Systems Discovery Portal');
       fd.append('name', String(payload.answers.contact_name || comp));
-      fd.append('email', String(payload.answers.contact_email || CONTACT_EMAIL));
+      if (payload.answers.contact_email || CONTACT_EMAIL) {
+        fd.append('email', String(payload.answers.contact_email || CONTACT_EMAIL));
+      }
       fd.append('message', markdownBrief);
 
       const resp = await fetch('https://api.web3forms.com/submit', {

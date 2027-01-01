@@ -11,7 +11,6 @@ import {
 } from './lib/brief';
 import { analyzeLogoFile } from './lib/palette';
 import {
-  CONTACT_EMAIL,
   WHATSAPP_NUMBER,
   hasLiveRelay,
   transmitBrief,
@@ -20,7 +19,6 @@ import {
 import type { FormAnswers, Lang, LogoAnalysis, Question, Section } from './lib/types';
 
 const STORAGE_KEY = 'djet_intake_draft_v1';
-const MOTTO_HASH = 'e63b9560cae46fa64e291dc5023b2f6098d929d801f918f23a7bca3e9d731c82';
 
 interface AppState {
   lang: Lang;
@@ -202,7 +200,7 @@ function renderQuestion(q: Question): string {
       )
       .join('');
     control = `<select class="select-input" id="q-${esc(q.id)}" data-qid="${esc(q.id)}" ${q.required ? 'required' : ''}>
-      <option value="">${t('— اختر القطاع —', '— Select sector —')}</option>
+      <option value="">${t('اختر القطاع', 'Select sector')}</option>
       ${opts}
     </select>`;
   } else if (q.type === 'radio') {
@@ -274,7 +272,7 @@ function renderLogoLab(): string {
     : '';
 
   const metaLine = logo
-    ? `<p class="field-help mono" style="margin-top:0.7rem;">✓ ${esc(logo.fileName)} — ${logo.width}×${logo.height}px · ${logo.fileSizeKb} KB ${t('(تُضاف الألوان تلقائياً للملخص — يرجى إرفاق الملف الأصلي بمجلد Drive)', '(Colors auto-added to brief — attach original file in Drive folder)')}</p>`
+    ? `<p class="field-help mono" style="margin-top:0.7rem;">✓ ${esc(logo.fileName)} · ${logo.width}×${logo.height}px · ${logo.fileSizeKb} KB ${t('(تُضاف الألوان تلقائياً للملخص. يرجى إرفاق الملف الأصلي بمجلد Drive)', '(Colors auto-added to brief. Attach original file in Drive folder)')}</p>`
     : '';
 
   return `<div class="logo-lab">
@@ -311,7 +309,7 @@ function renderSection(sec: Section, index: number, totalSections: number): stri
 
   return `<section class="section-card" id="sec-${esc(sec.id)}">
     <div class="section-header">
-      <div class="section-code">// SECTION ${esc(sec.code)}</div>
+      <div class="section-code">SECTION ${esc(sec.code)}</div>
       <h2 class="section-title">${esc(sec.title[state.lang])}</h2>
       <p class="section-sub">${esc(sec.subtitle[state.lang])}</p>
     </div>
@@ -352,12 +350,12 @@ function renderReviewSection(totalSections: number): string {
   const summaryItems = [
     { k: t('المرجع', 'Reference'), v: ref },
     { k: t('الشركة', 'Company'), v: company },
-    { k: t('القطاع', 'Sector'), v: String(state.answers.sector || '—') },
-    { k: t('مسؤول التواصل', 'Primary Contact'), v: [state.answers.contact_name, state.answers.contact_email, state.answers.contact_phone].filter(Boolean).join(' · ') || '—' },
-    { k: t('النطاق المطلوب', 'Scope'), v: Array.isArray(state.answers.project_types) ? state.answers.project_types.join(', ') : '—' },
-    { k: t('الثيم واللغات', 'Theme & Languages'), v: `${String(state.answers.surface_theme || '—')} · ${String(state.answers.languages || '—')}` },
+    { k: t('القطاع', 'Sector'), v: String(state.answers.sector || '-') },
+    { k: t('مسؤول التواصل', 'Primary Contact'), v: [state.answers.contact_name, state.answers.contact_email, state.answers.contact_phone].filter(Boolean).join(' · ') || '-' },
+    { k: t('النطاق المطلوب', 'Scope'), v: Array.isArray(state.answers.project_types) ? state.answers.project_types.join(', ') : '-' },
+    { k: t('الثيم واللغات', 'Theme & Languages'), v: `${String(state.answers.surface_theme || '-')} · ${String(state.answers.languages || '-')}` },
     { k: t('الأصول المستخرجة من الشعار', 'Logo Palette'), v: state.logo?.swatches?.map((s) => s.hex).join(' · ') || t('لم يُرفع شعار بعد', 'No logo analyzed yet') },
-    { k: t('الجدول والميزانية', 'Timeline & Budget'), v: `${String(state.answers.launch_timeline || '—')} · ${String(state.answers.budget_band || '—')}` },
+    { k: t('الجدول والميزانية', 'Timeline & Budget'), v: `${String(state.answers.launch_timeline || '-')} · ${String(state.answers.budget_band || '-')}` },
   ];
 
   const tabBody =
@@ -372,24 +370,23 @@ function renderReviewSection(totalSections: number): string {
   const waHref = WHATSAPP_NUMBER
     ? `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(generatePlainSummary(state.answers, state.lang, state.logo).slice(0, 1800))}`
     : '';
-  const mailHref = `mailto:${encodeURIComponent(CONTACT_EMAIL)}?subject=${encodeURIComponent(`[DJET Intake ${ref}] ${company}`)}&body=${encodeURIComponent(generatePlainSummary(state.answers, state.lang, state.logo).slice(0, 1800))}`;
 
   const statusHtml = state.submitStatus
     ? `<div class="status-box ${state.submitStatus.kind}" role="status" aria-live="polite">${esc(state.submitStatus.text)}</div>`
     : !liveReady
       ? `<div class="status-box warn">${t(
-          'ملاحظة: وضع التصدير اليدوي مفعّل في هذه النسخة. نزّل ملف (.MD / .JSON) أو اضغط البريد / PDF لمشاركة الملخص مع DJET Systems.',
-          'Manual export mode: no live relay key is set in this build. Download .MD / .JSON, Print PDF, or send via Email below.',
+          'ملاحظة: وضع التصدير اليدوي مفعّل في هذه النسخة. نزّل ملف (.MD / .JSON) أو اطبع PDF لمشاركة الملخص مع DJET Systems.',
+          'Manual export mode: no live relay key is set in this build. Download .MD / .JSON or Print PDF below.',
         )}</div>`
       : '';
 
   return `<section class="section-card" id="sec-review">
     <div class="section-header">
-      <div class="section-code">// 10 · REVIEW & TRANSMIT</div>
+      <div class="section-code">10 · REVIEW & TRANSMIT</div>
       <h2 class="section-title">${t('مراجعة ملخص المشروع وإرساله إلى DJET Systems', 'Review Brief & Transmit to DJET Systems')}</h2>
       <p class="section-sub">${t(
-        `اكتمال الاستبيان: ${comp.pct}% (${comp.answered}/${comp.total} سؤال) — المرجع: ${ref}`,
-        `Completeness: ${comp.pct}% (${comp.answered}/${comp.total} answered) — Reference: ${ref}`,
+        `اكتمال الاستبيان: ${comp.pct}% (${comp.answered}/${comp.total} سؤال) · المرجع: ${ref}`,
+        `Completeness: ${comp.pct}% (${comp.answered}/${comp.total} answered) · Reference: ${ref}`,
       )}</p>
     </div>
 
@@ -413,7 +410,6 @@ function renderReviewSection(totalSections: number): string {
       <button type="button" class="btn-secondary" id="btn-dl-json">${t('تحميل Data (.json)', 'Download .JSON')}</button>
       <button type="button" class="btn-secondary" id="btn-copy-md">${t('نسخ الملخص', 'Copy Markdown')}</button>
       <button type="button" class="btn-secondary" id="btn-print">${t('طباعة / PDF', 'Print / PDF')}</button>
-      <a class="btn-secondary" href="${esc(mailHref)}">${t('فتح البريد', 'Email Brief')}</a>
       ${waHref ? `<a class="btn-secondary" href="${esc(waHref)}" target="_blank" rel="noopener">${t('إرسال عبر واتساب', 'Send WhatsApp')}</a>` : ''}
     </div>
 
@@ -498,12 +494,12 @@ function render() {
     <section class="hero">
       <div class="hero-inner">
         <div>
-          <div class="kicker">// DJET SYSTEMS — PROJECT DISCOVERY & BRAND INTAKE</div>
+          <div class="kicker">DJET SYSTEMS · PROJECT DISCOVERY</div>
           <div class="signal-bar"></div>
           <h1>${
             companyLabel
-              ? t(`استبيان تأسيس المشروع — ${esc(companyLabel)}`, `Project Discovery Brief — ${esc(companyLabel)}`)
-              : t('استبيان تأسيس المشاريع الرقمية والهوية البصرية', 'Build Your System Right — Even From Just a Logo')
+              ? t(`استبيان تأسيس المشروع: ${esc(companyLabel)}`, `Project Discovery Brief: ${esc(companyLabel)}`)
+              : t('استبيان تأسيس المشاريع الرقمية والهوية البصرية', 'Define Your System. Start From Your Emblem.')
           }</h1>
           <p class="hero-sub">${t(
             'أجب عن الأسئلة في ~8 دقائق لنصمّم ونبني موقعك أو لوحة التحكم أو نظام شركتك بدقة هندسية، مع حفظ تلقائي للمسودة ومستخرج مباشر لألوان الشعار.',
@@ -534,12 +530,11 @@ function render() {
     <section class="signal-footer-band">
       <div class="signal-band-inner">
         <div>
-          <div class="mono" style="font-size:0.72rem;letter-spacing:0.14em;color:rgba(10,10,10,0.75);">// DJET SYSTEMS · PERMANENCE BY DESIGN</div>
-          <strong>${t('تحتاج موقعاً أو نظاماً مصمماً للبقاء؟', 'Engineering systems designed to last.')}</strong>
+          <div class="mono" style="font-size:0.72rem;letter-spacing:0.14em;color:rgba(10,10,10,0.75);">DJET SYSTEMS · PERMANENCE BY DESIGN</div>
+          <strong>${t('تحتاج بنية رقمية مصممة للبقاء؟', 'Engineering systems designed to hold.')}</strong>
         </div>
         <div class="signal-band-links">
-          <a href="https://djet.online/" target="_blank" rel="noopener" class="btn-band-ink">${t('زيارة موقع DJET Systems', 'Visit DJET.online')}</a>
-          <a href="mailto:${esc(CONTACT_EMAIL)}" class="btn-band-outline">${esc(CONTACT_EMAIL)}</a>
+          <a href="https://djet.online/" target="_blank" rel="noopener" class="btn-band-ink">${t('زيارة موقع DJET Systems', 'Return to djet.online')}</a>
         </div>
       </div>
     </section>
@@ -552,8 +547,7 @@ function render() {
             <img src="./brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
           </a>
           <div>
-            <p class="mono" style="font-size:0.78rem;color:#F2F0EA;">DJET Systems · Permanence by Design · <a href="https://djet.online/" style="color:#FF5A1F;">djet.online</a></p>
-            <p class="hash-line">sha256("Permanence by Design") = ${MOTTO_HASH}</p>
+            <p class="mono" style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#F2F0EA;">Permanence by Design · <a href="https://djet.online/" style="color:#FF5A1F;">djet.online</a></p>
           </div>
         </div>
       </div>
@@ -695,7 +689,7 @@ function bindEvents() {
       await navigator.clipboard.writeText(md);
       showToast(t('تم نسخ الملخص الكامل', 'Markdown brief copied'));
     } catch {
-      showToast(t('تعذر النسخ التلقائي — استخدم زر التحميل', 'Copy failed — use Download'));
+      showToast(t('تعذر النسخ التلقائي. استخدم زر التحميل', 'Copy failed. Use Download'));
     }
   });
 
@@ -738,8 +732,8 @@ function bindEvents() {
       state.submitStatus = {
         kind: 'error',
         text: `${t(
-          'تعذر الإرسال التلقائي في هذه اللحظة — استخدم أزرار «تحميل .MD / .JSON» أو «فتح البريد» أو «طباعة / PDF» لإرسال الطلب مباشرة:',
-          'Direct relay unavailable from this browser/origin — please use Download .MD / .JSON, Email Brief, or Print / PDF above:',
+          'تعذر الإرسال التلقائي في هذه اللحظة. استخدم أزرار التحميل (.MD / .JSON) أو طباعة PDF:',
+          'Direct relay unavailable from this browser. Use Download .MD / .JSON or Print PDF above:',
         )} (${detail})`,
       };
     } finally {
