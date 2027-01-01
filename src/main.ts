@@ -2,9 +2,11 @@ import './styles/main.css';
 import {
   buildPayload,
   buildReferenceCode,
+  cleanControlChars,
   computeCompletion,
   generateMarkdownBrief,
   generatePlainSummary,
+  getMissingFieldLocations,
   getVisibleSections,
   hasAnswer,
   isConditionMet,
@@ -19,9 +21,11 @@ import {
 import type { FormAnswers, Lang, LogoAnalysis, Question, Section } from './lib/types';
 
 const STORAGE_KEY = 'djet_intake_draft_v1';
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 interface AppState {
   lang: Lang;
+  langExplicit: boolean;
   answers: FormAnswers;
   logo: LogoAnalysis | null;
   activeStep: number; // 0..visibleSections.length (last = review)
@@ -32,6 +36,7 @@ interface AppState {
   honeypot: boolean;
   toast: string | null;
   savedAt: string | null;
+  lastSubmitAt: number;
 }
 
 function esc(raw: unknown): string {
@@ -43,15 +48,40 @@ function esc(raw: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-function loadDraft(): Partial<Pick<AppState, 'lang' | 'answers'>> {
+function sanitizeTextInput(raw: unknown, maxLen: number): string {
+  return cleanControlChars(String(raw ?? '')).trim().slice(0, maxLen);
+}
+
+function sanitizeAnswersObject(rawObj: unknown): FormAnswers {
+  const clean: FormAnswers = {};
+  if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return clean;
+  for (const [k, v] of Object.entries(rawObj as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(k) || !/^[a-z0-9_]{1,64}$/i.test(k)) continue;
+    if (Array.isArray(v)) {
+      clean[k] = v
+        .slice(0, 30)
+        .filter((x): x is string => typeof x === 'string')
+        .map((x) => cleanControlChars(x).slice(0, 200));
+    } else if (typeof v === 'string') {
+      clean[k] = cleanControlChars(v).slice(0, 4000);
+    }
+  }
+  return clean;
+}
+
+function loadDraft(): Partial<Pick<AppState, 'lang' | 'langExplicit' | 'answers'>> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw || raw.length > 256 * 1024) return {};
     const parsed = JSON.parse(raw);
-    if (typeof parsed !== 'object' || !parsed) return {};
+    if (typeof parsed !== 'object' || !parsed || Array.isArray(parsed)) return {};
+    const langExplicit = parsed.langExplicit === true;
+    const lang: Lang | undefined =
+      langExplicit && (parsed.lang === 'ar' || parsed.lang === 'en') ? parsed.lang : undefined;
     return {
-      lang: parsed.lang === 'en' ? 'en' : 'ar',
-      answers: typeof parsed.answers === 'object' && parsed.answers ? parsed.answers : {},
+      lang,
+      langExplicit,
+      answers: sanitizeAnswersObject(parsed.answers),
     };
   } catch {
     return {};
@@ -63,37 +93,41 @@ function applyQueryPrefills(answers: FormAnswers): { lang?: Lang; prefilled: boo
   let prefilled = false;
   let lang: Lang | undefined;
 
-  const langP = params.get('lang');
+  const langP = params.get('lang')?.trim().toLowerCase();
   if (langP === 'ar' || langP === 'en') lang = langP;
 
-  const setIfEmpty = (key: string, param: string) => {
-    const v = params.get(param)?.trim();
-    if (v && !hasAnswer(answers[key])) {
-      answers[key] = v;
-      prefilled = true;
-    }
+  const setIfEmpty = (key: string, param: string, pattern?: RegExp, maxLen = 200) => {
+    const v = sanitizeTextInput(params.get(param), maxLen);
+    if (!v || hasAnswer(answers[key])) return;
+    if (pattern && !pattern.test(v)) return;
+    answers[key] = v;
+    prefilled = true;
   };
 
-  setIfEmpty('company_name_en', 'client');
-  setIfEmpty('company_name_ar', 'client_ar');
-  setIfEmpty('sector', 'sector');
-  setIfEmpty('project_ref', 'ref');
-  setIfEmpty('headquarters', 'hq');
-  setIfEmpty('surface_theme', 'theme');
-  setIfEmpty('budget_band', 'budget');
-  setIfEmpty('domain_name', 'domain');
+  setIfEmpty('company_name_en', 'client', undefined, 160);
+  setIfEmpty('company_name_ar', 'client_ar', undefined, 160);
+  setIfEmpty('sector', 'sector', /^[a-z0-9_-]{1,40}$/i, 40);
+  setIfEmpty('project_ref', 'ref', /^[A-Za-z0-9_.\-]{1,48}$/, 48);
+  setIfEmpty('headquarters', 'hq', undefined, 160);
+  setIfEmpty('surface_theme', 'theme', /^[a-z0-9_-]{1,32}$/i, 32);
+  setIfEmpty('budget_band', 'budget', /^[a-z0-9_-]{1,40}$/i, 40);
+  setIfEmpty('domain_name', 'domain', /^[A-Za-z0-9.\-/:]{1,180}$/, 180);
 
-  const scope = params.get('scope')?.trim();
+  const scope = sanitizeTextInput(params.get('scope'), 300);
   if (scope && !hasAnswer(answers.project_types)) {
-    answers.project_types = scope
+    const validScopes = scope
       .split(',')
       .map((s) => s.trim())
-      .filter(Boolean);
-    prefilled = true;
+      .filter((s) => /^[a-z0-9_-]{1,40}$/i.test(s))
+      .slice(0, 12);
+    if (validScopes.length > 0) {
+      answers.project_types = validScopes;
+      prefilled = true;
+    }
   }
 
-  const langs = params.get('ui_lang')?.trim();
-  if (langs && !hasAnswer(answers.languages)) {
+  const langs = sanitizeTextInput(params.get('ui_lang'), 64);
+  if (langs && !hasAnswer(answers.languages) && /^[a-z0-9_,-]{1,64}$/i.test(langs)) {
     answers.languages = langs;
     prefilled = true;
   }
@@ -106,7 +140,8 @@ const initialAnswers: FormAnswers = { ...(initialDraft.answers ?? {}) };
 const prefill = applyQueryPrefills(initialAnswers);
 
 const state: AppState = {
-  lang: prefill.lang ?? initialDraft.lang ?? 'ar',
+  lang: prefill.lang ?? initialDraft.lang ?? 'en',
+  langExplicit: Boolean(prefill.lang || initialDraft.langExplicit),
   answers: initialAnswers,
   logo: null,
   activeStep: 0,
@@ -117,6 +152,7 @@ const state: AppState = {
   honeypot: false,
   toast: null,
   savedAt: null,
+  lastSubmitAt: 0,
 };
 
 let toastTimer: number | undefined;
@@ -134,11 +170,16 @@ function persistDraft() {
   try {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ lang: state.lang, answers: state.answers, updatedAt: new Date().toISOString() }),
+      JSON.stringify({
+        lang: state.lang,
+        langExplicit: state.langExplicit,
+        answers: state.answers,
+        updatedAt: new Date().toISOString(),
+      }),
     );
     state.savedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   } catch {
-    // Ignore storage quota / private-mode issues
+    // Ignore storage quota / private-mode restrictions
   }
 }
 
@@ -156,6 +197,34 @@ function sectionProgress(sec: Section): 'empty' | 'partial' | 'done' {
 
 function t(ar: string, en: string): string {
   return state.lang === 'ar' ? ar : en;
+}
+
+function validateBeforeSubmit(): string | null {
+  const missing = getMissingFieldLocations(state.answers, state.lang);
+  if (missing.length > 0) {
+    return t(
+      'يرجى إكمال الحقول الإلزامية المشار إليها أولاً.',
+      'Complete all highlighted required fields before transmitting.',
+    );
+  }
+
+  const email = sanitizeTextInput(state.answers.contact_email, 180);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return t(
+      'البريد الإلكتروني الرسمي في القسم 01 غير صالح.',
+      'Primary email in Section 01 is not a valid address.',
+    );
+  }
+
+  const drive = sanitizeTextInput(state.answers.drive_link, 500);
+  if (drive && !/^https?:\/\//i.test(drive)) {
+    return t(
+      'رابط مجلد الأصول يجب أن يبدأ بـ https:// أو http://.',
+      'Assets link must begin with https:// or http://.',
+    );
+  }
+
+  return null;
 }
 
 function renderQuestion(q: Question): string {
@@ -181,6 +250,7 @@ function renderQuestion(q: Question): string {
       data-qid="${esc(q.id)}"
       value="${esc(strVal)}"
       placeholder="${ph}"
+      maxlength="${q.type === 'email' ? 180 : 400}"
       ${q.required ? 'required' : ''}
     />`;
   } else if (q.type === 'textarea') {
@@ -190,6 +260,7 @@ function renderQuestion(q: Question): string {
       data-qid="${esc(q.id)}"
       rows="${q.rows ?? 3}"
       placeholder="${ph}"
+      maxlength="4000"
       ${q.required ? 'required' : ''}
     >${esc(strVal)}</textarea>`;
   } else if (q.type === 'select') {
@@ -207,7 +278,7 @@ function renderQuestion(q: Question): string {
     const cards = (q.options ?? [])
       .map((o) => {
         const selected = strVal === o.value;
-        return `<label class="opt-card ${selected ? 'selected' : ''}">
+        return `<label class="opt-row ${selected ? 'selected' : ''}">
           <input type="radio" name="q-${esc(q.id)}" data-qid="${esc(q.id)}" value="${esc(o.value)}" ${selected ? 'checked' : ''} />
           <span class="opt-mark radio" aria-hidden="true"></span>
           <span>${esc(o.label[state.lang])}</span>
@@ -219,7 +290,7 @@ function renderQuestion(q: Question): string {
     const cards = (q.options ?? [])
       .map((o) => {
         const selected = arrVal.includes(o.value);
-        return `<label class="opt-card ${selected ? 'selected' : ''}">
+        return `<label class="opt-row ${selected ? 'selected' : ''}">
           <input type="checkbox" data-qid="${esc(q.id)}" data-max="${q.maxSelect ?? ''}" value="${esc(o.value)}" ${selected ? 'checked' : ''} />
           <span class="opt-mark check" aria-hidden="true"></span>
           <span>${esc(o.label[state.lang])}</span>
@@ -260,7 +331,7 @@ function renderLogoLab(): string {
         ${logo.swatches
           .map(
             (sw) => `<button type="button" class="swatch-card" data-copy-hex="${esc(sw.hex)}" title="${t('نسخ كود اللون', 'Copy hex')}">
-              <div class="swatch-color" style="background:${esc(sw.hex)}"></div>
+              <div class="swatch-color" data-hex="${esc(sw.hex)}"></div>
               <div class="swatch-meta">
                 <strong>${esc(sw.hex)} (${sw.pct}%)</strong>
                 <span>L ${sw.contrastOnLight}:1 · D ${sw.contrastOnDark}:1</span>
@@ -272,24 +343,24 @@ function renderLogoLab(): string {
     : '';
 
   const metaLine = logo
-    ? `<p class="field-help mono" style="margin-top:0.7rem;">✓ ${esc(logo.fileName)} · ${logo.width}×${logo.height}px · ${logo.fileSizeKb} KB ${t('(تُضاف الألوان تلقائياً للملخص. يرجى إرفاق الملف الأصلي بمجلد Drive)', '(Colors auto-added to brief. Attach original file in Drive folder)')}</p>`
+    ? `<p class="field-help mono logo-meta-line">&#10003; ${esc(logo.fileName)} · ${logo.width}x${logo.height}px · ${logo.fileSizeKb} KB ${t('(تُضاف الألوان تلقائياً للملخص. يرجى إرفاق الملف الأصلي بمجلد Drive)', '(Palette attached to brief. Link original vector asset in Drive below)')}</p>`
     : '';
 
   return `<div class="logo-lab">
     <div class="logo-lab-head">
       <div>
         <div class="logo-lab-title">
-          <span>${t('مختبر استخراج ألوان الشعار (مباشر بالمتصفح)', 'Live Logo Palette & Contrast Extractor')}</span>
-          <span class="logo-lab-tag">Client-Side</span>
+          <span>${t('مختبر استخراج ألوان الشعار (مباشر بالمتصفح)', 'Live Logo Palette &amp; Contrast Extractor')}</span>
+          <span class="logo-lab-tag">LOCAL SANDBOX</span>
         </div>
         <p class="logo-lab-sub">${t(
-          'ارفع شعار شركتك (PNG / JPG / SVG) لاستخراج الألوان السائدة فوراً واختبار ظهوره على الخلفية الفاتحة والداكنة. لا يتم رفع الصورة لأي خادم خارجي.',
-          'Drop your logo (PNG / JPG / SVG) to extract dominant hex colors and check contrast on White, Bone, and Ink. Processed 100% locally in your browser.',
+          'ارفع شعار شركتك (PNG / JPG / WebP / SVG) لاستخراج الألوان السائدة فوراً واختبار ظهوره على الخلفية الفاتحة والداكنة. المعالجة محلية 100%.',
+          'Load your emblem (PNG, JPEG, WebP, or SVG) to extract dominant hex colors and check contrast on White, Bone, and Ink. Processed 100% locally in memory.',
         )}</p>
       </div>
-      <label class="upload-btn">
-        <span>${logo ? t('تغيير الشعار', 'Replace Logo') : t('ارفع الشعار لمعاينة الألوان', 'Upload Logo to Analyze')}</span>
-        <input type="file" id="logo-file-input" accept="image/*" />
+      <label class="btn-sweep btn-sweep-signal upload-btn">
+        <span>${logo ? t('تغيير الشعار', 'Replace Emblem') : t('رفع الشعار للتحليل', 'Upload Emblem')}</span>
+        <input type="file" id="logo-file-input" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" />
       </label>
     </div>
     ${previews}
@@ -304,10 +375,10 @@ function renderSection(sec: Section, index: number, totalSections: number): stri
   const showNext = !state.viewAll;
   const nextLabel =
     index === totalSections - 1
-      ? t('مراجعة الملخص وإرسال الطلب ←', 'Review & Transmit →')
-      : t('القسم التالي ←', 'Next Section →');
+      ? t('مراجعة الملخص وإرسال الطلب &#8592;', 'Review &amp; Transmit &#8594;')
+      : t('القسم التالي &#8592;', 'Next Section &#8594;');
 
-  return `<section class="section-card" id="sec-${esc(sec.id)}">
+  return `<section class="section-block" id="sec-${esc(sec.id)}">
     <div class="section-header">
       <div class="section-code">SECTION ${esc(sec.code)}</div>
       <h2 class="section-title">${esc(sec.title[state.lang])}</h2>
@@ -320,10 +391,10 @@ function renderSection(sec: Section, index: number, totalSections: number): stri
         ? `<div class="step-controls">
             ${
               showPrev
-                ? `<button type="button" class="btn-secondary" data-nav="${index - 1}">${t('→ السابق', '← Previous')}</button>`
+                ? `<button type="button" class="btn-sweep btn-ghost-outline" data-nav="${index - 1}">${t('&#8594; السابق', '&#8592; Previous')}</button>`
                 : `<span></span>`
             }
-            ${showNext ? `<button type="button" class="btn-primary" data-nav="${index + 1}">${nextLabel}</button>` : ''}
+            ${showNext ? `<button type="button" class="btn-sweep btn-sweep-signal" data-nav="${index + 1}">${nextLabel}</button>` : ''}
           </div>`
         : ''
     }
@@ -332,18 +403,27 @@ function renderSection(sec: Section, index: number, totalSections: number): stri
 
 function renderReviewSection(totalSections: number): string {
   const comp = computeCompletion(state.answers);
+  const missingLocs = getMissingFieldLocations(state.answers, state.lang);
   const ref = buildReferenceCode(state.answers);
   const md = generateMarkdownBrief(state.answers, state.lang, state.logo);
   const payload = buildPayload(state.answers, state.lang, state.logo);
   const jsonStr = JSON.stringify(payload, null, 2);
-  const company = String(state.answers.company_name_en || state.answers.company_name_ar || t('شركة جديدة', 'New Client'));
+  const company = sanitizeTextInput(
+    state.answers.company_name_en || state.answers.company_name_ar || t('شركة جديدة', 'New Client'),
+    160,
+  );
   const liveReady = hasLiveRelay();
 
   const missingHtml =
-    comp.missingRequired.length > 0
+    missingLocs.length > 0
       ? `<div class="missing-alert">
-          <strong>${t(`تنبيه: يوجد ${comp.missingRequired.length} حقل إلزامي غير مكتمل:`, `${comp.missingRequired.length} required field(s) still empty:`)}</strong>
-          <ul>${comp.missingRequired.map((q) => `<li>${esc(q.label[state.lang])}</li>`).join('')}</ul>
+          <strong>${t(`يوجد ${missingLocs.length} حقل إلزامي غير مكتمل (اضغط للانتقال):`, `${missingLocs.length} required field(s) incomplete (click to jump):`)}</strong>
+          <ul>${missingLocs
+            .map(
+              (m) =>
+                `<li><button type="button" class="missing-jump-btn" data-jump-sec="${m.sectionIndex}" data-jump-qid="q-${esc(m.id)}"><span class="mono">[${esc(m.sectionCode)}]</span> ${esc(m.label)} &#8594;</button></li>`,
+            )
+            .join('')}</ul>
         </div>`
       : '';
 
@@ -354,7 +434,7 @@ function renderReviewSection(totalSections: number): string {
     { k: t('مسؤول التواصل', 'Primary Contact'), v: [state.answers.contact_name, state.answers.contact_email, state.answers.contact_phone].filter(Boolean).join(' · ') || '-' },
     { k: t('النطاق المطلوب', 'Scope'), v: Array.isArray(state.answers.project_types) ? state.answers.project_types.join(', ') : '-' },
     { k: t('الثيم واللغات', 'Theme & Languages'), v: `${String(state.answers.surface_theme || '-')} · ${String(state.answers.languages || '-')}` },
-    { k: t('الأصول المستخرجة من الشعار', 'Logo Palette'), v: state.logo?.swatches?.map((s) => s.hex).join(' · ') || t('لم يُرفع شعار بعد', 'No logo analyzed yet') },
+    { k: t('الأصول المستخرجة من الشعار', 'Logo Palette'), v: state.logo?.swatches?.map((s) => s.hex).join(' · ') || t('لم يُرفع شعار بعد', 'No emblem analyzed yet') },
     { k: t('الجدول والميزانية', 'Timeline & Budget'), v: `${String(state.answers.launch_timeline || '-')} · ${String(state.answers.budget_band || '-')}` },
   ];
 
@@ -376,14 +456,14 @@ function renderReviewSection(totalSections: number): string {
     : !liveReady
       ? `<div class="status-box warn">${t(
           'ملاحظة: وضع التصدير اليدوي مفعّل في هذه النسخة. نزّل ملف (.MD / .JSON) أو اطبع PDF لمشاركة الملخص مع DJET Systems.',
-          'Manual export mode: no live relay key is set in this build. Download .MD / .JSON or Print PDF below.',
+          'Manual export mode active in this build. Download .MD / .JSON or Print PDF below.',
         )}</div>`
       : '';
 
-  return `<section class="section-card" id="sec-review">
+  return `<section class="section-block" id="sec-review">
     <div class="section-header">
-      <div class="section-code">10 · REVIEW & TRANSMIT</div>
-      <h2 class="section-title">${t('مراجعة ملخص المشروع وإرساله إلى DJET Systems', 'Review Brief & Transmit to DJET Systems')}</h2>
+      <div class="section-code">10 · REVIEW &amp; TRANSMIT</div>
+      <h2 class="section-title">${t('مراجعة ملخص المشروع وإرساله إلى DJET Systems', 'Review Brief &amp; Transmit to DJET Systems')}</h2>
       <p class="section-sub">${t(
         `اكتمال الاستبيان: ${comp.pct}% (${comp.answered}/${comp.total} سؤال) · المرجع: ${ref}`,
         `Completeness: ${comp.pct}% (${comp.answered}/${comp.total} answered) · Reference: ${ref}`,
@@ -403,14 +483,14 @@ function renderReviewSection(totalSections: number): string {
     ${tabBody}
 
     <div class="action-grid">
-      <button type="button" class="btn-primary" id="btn-transmit" ${state.submitting || comp.missingRequired.length > 0 ? 'disabled' : ''}>
+      <button type="button" class="btn-sweep btn-sweep-signal" id="btn-transmit" ${state.submitting ? 'disabled' : ''}>
         ${state.submitting ? t('جارٍ الإرسال...', 'Transmitting...') : t('إرسال الطلب إلى DJET Systems', 'Transmit to DJET Systems')}
       </button>
-      <button type="button" class="btn-secondary" id="btn-dl-md">${t('تحميل Brief (.md)', 'Download .MD')}</button>
-      <button type="button" class="btn-secondary" id="btn-dl-json">${t('تحميل Data (.json)', 'Download .JSON')}</button>
-      <button type="button" class="btn-secondary" id="btn-copy-md">${t('نسخ الملخص', 'Copy Markdown')}</button>
-      <button type="button" class="btn-secondary" id="btn-print">${t('طباعة / PDF', 'Print / PDF')}</button>
-      ${waHref ? `<a class="btn-secondary" href="${esc(waHref)}" target="_blank" rel="noopener">${t('إرسال عبر واتساب', 'Send WhatsApp')}</a>` : ''}
+      <button type="button" class="btn-sweep btn-ghost-outline" id="btn-dl-md">${t('تحميل (.MD)', 'Download .MD')}</button>
+      <button type="button" class="btn-sweep btn-ghost-outline" id="btn-dl-json">${t('تحميل (.JSON)', 'Download .JSON')}</button>
+      <button type="button" class="btn-sweep btn-ghost-outline" id="btn-copy-md">${t('نسخ الملخص', 'Copy Brief')}</button>
+      <button type="button" class="btn-sweep btn-ghost-outline" id="btn-print">${t('طباعة / PDF', 'Print / PDF')}</button>
+      ${waHref ? `<a class="btn-sweep btn-ghost-outline" href="${esc(waHref)}" target="_blank" rel="noopener noreferrer">${t('إرسال عبر واتساب', 'Send WhatsApp')}</a>` : ''}
     </div>
 
     ${statusHtml}
@@ -418,15 +498,29 @@ function renderReviewSection(totalSections: number): string {
     ${
       !state.viewAll
         ? `<div class="step-controls">
-            <button type="button" class="btn-secondary" data-nav="${totalSections - 1}">${t('→ تعديل القسم السابق', '← Edit Previous')}</button>
-            <button type="button" class="btn-secondary" id="btn-reset-draft">${t('مسح المسودة وبدء جديد', 'Reset Draft')}</button>
+            <button type="button" class="btn-sweep btn-ghost-outline" data-nav="${totalSections - 1}">${t('&#8594; تعديل القسم السابق', '&#8592; Edit Previous')}</button>
+            <button type="button" class="btn-sweep btn-ghost-outline danger-outline" id="btn-reset-draft">${t('مسح المسودة', 'Reset Draft')}</button>
           </div>`
         : `<div class="step-controls">
             <span></span>
-            <button type="button" class="btn-secondary" id="btn-reset-draft">${t('مسح المسودة وبدء جديد', 'Reset Draft')}</button>
+            <button type="button" class="btn-sweep btn-ghost-outline danger-outline" id="btn-reset-draft">${t('مسح المسودة', 'Reset Draft')}</button>
           </div>`
     }
   </section>`;
+}
+
+function applyDomDynamicStyles(pct: number) {
+  const fill = document.getElementById('progress-fill');
+  if (fill) {
+    fill.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100)).toFixed(4)})`;
+  }
+
+  document.querySelectorAll<HTMLElement>('.swatch-color[data-hex]').forEach((el) => {
+    const hex = el.dataset.hex ?? '';
+    if (/^#[0-9A-F]{6}$/i.test(hex)) {
+      el.style.backgroundColor = hex;
+    }
+  });
 }
 
 function render() {
@@ -442,7 +536,7 @@ function render() {
   }
 
   const comp = computeCompletion(state.answers);
-  const companyLabel = String(state.answers.company_name_en || state.answers.company_name_ar || '').trim();
+  const companyLabel = sanitizeTextInput(state.answers.company_name_en || state.answers.company_name_ar, 120);
 
   const navItems = visibleSections
     .map((sec, idx) => {
@@ -450,7 +544,7 @@ function render() {
       const isActive = !state.viewAll && state.activeStep === idx;
       return `<button type="button" class="step-btn ${isActive ? 'active' : ''}" data-nav="${idx}">
         <span class="step-code">${esc(sec.code)}</span>
-        <span>${esc(sec.title[state.lang])}</span>
+        <span class="step-name">${esc(sec.title[state.lang])}</span>
         <span class="step-dot ${prog}" aria-hidden="true"></span>
       </button>`;
     })
@@ -459,7 +553,7 @@ function render() {
   const reviewActive = !state.viewAll && state.activeStep === visibleSections.length;
   const reviewBtn = `<button type="button" class="step-btn ${reviewActive ? 'active' : ''}" data-nav="${visibleSections.length}">
     <span class="step-code">10</span>
-    <span>${t('المراجعة والإرسال', 'Review & Transmit')}</span>
+    <span class="step-name">${t('المراجعة والإرسال', 'Review & Transmit')}</span>
     <span class="step-dot ${comp.missingRequired.length === 0 ? 'done' : 'partial'}" aria-hidden="true"></span>
   </button>`;
 
@@ -471,46 +565,46 @@ function render() {
       : renderReviewSection(visibleSections.length);
 
   root.innerHTML = `
-    <header class="topbar">
+    <header class="topbar" id="topbar">
+      <div class="progress-rail" role="progressbar" aria-valuenow="${comp.pct}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
       <div class="topbar-inner">
-        <a class="brand-link" href="https://djet.online" target="_blank" rel="noopener">
-          <img src="./brand/logos/djet-horizontal-bone.svg" alt="DJET Systems" class="brand-logo" />
+        <a class="brand-link" href="https://djet.online" target="_blank" rel="noopener noreferrer">
+          <img src="/brand/logos/djet-horizontal-bone.svg" alt="DJET Systems" class="brand-logo" />
           <span class="brand-tag">DISCOVERY PORTAL</span>
         </a>
         <div class="topbar-actions">
           <button type="button" class="chip-btn ${state.viewAll ? 'active' : ''}" id="btn-toggle-view">
-            ${state.viewAll ? t('عرض خطوة بخطوة', 'Step View') : t('عرض كل الأقسام', 'All Sections')}
+            ${state.viewAll ? t('خطوة بخطوة', 'Step View') : t('كل الأقسام', 'All Sections')}
           </button>
           <button type="button" class="chip-btn ghost" id="btn-toggle-lang">
             ${state.lang === 'ar' ? 'EN' : 'عربي'}
           </button>
         </div>
       </div>
-      <div class="progress-rail" role="progressbar" aria-valuenow="${comp.pct}" aria-valuemin="0" aria-valuemax="100">
-        <div class="progress-fill" style="width:${comp.pct}%"></div>
-      </div>
     </header>
 
     <section class="hero">
       <div class="hero-inner">
         <div>
-          <div class="kicker">DJET SYSTEMS · PROJECT DISCOVERY</div>
+          <div class="kicker">DJET SYSTEMS · CLOSED DISCOVERY PORTAL</div>
           <div class="signal-bar"></div>
           <h1>${
             companyLabel
               ? t(`استبيان تأسيس المشروع: ${esc(companyLabel)}`, `Project Discovery Brief: ${esc(companyLabel)}`)
-              : t('استبيان تأسيس المشاريع الرقمية والهوية البصرية', 'Define Your System. Start From Your Emblem.')
+              : t('حدد ملامح النظام. ابدأ من الشعار.', 'Define Your System.<br />Start From Your Emblem.')
           }</h1>
           <p class="hero-sub">${t(
-            'أجب عن الأسئلة في ~8 دقائق لنصمّم ونبني موقعك أو لوحة التحكم أو نظام شركتك بدقة هندسية، مع حفظ تلقائي للمسودة ومستخرج مباشر لألوان الشعار.',
-            'Complete this structured intake in ~8 minutes so DJET Systems can design and engineer your website, dashboard, or system with zero guesswork. Drafts auto-save locally.',
+            'أجب عن الأسئلة في ~8 دقائق لنصمّم ونبني نظامك أو موقعك أو لوحة التحكم بدقة تامة، مع حفظ تلقائي للمسودة ومختبر فوري لألوان الشعار.',
+            'Complete this structured brief in ~8 minutes so DJET Systems can architect your surface, command portal, or core operations with zero guesswork.',
           )}</p>
-          ${state.savedAt ? `<div class="draft-banner">● ${t(`تم الحفظ تلقائياً (${state.savedAt})`, `Draft auto-saved (${state.savedAt})`)}</div>` : ''}
+          ${state.savedAt ? `<div class="draft-banner mono">&#9679; ${t(`حفظ تلقائي (${state.savedAt})`, `Draft synced locally (${state.savedAt})`)}</div>` : ''}
         </div>
         <aside class="hero-stat">
-          <div class="stat-label">${t('نسبة الاكتمال', 'COMPLETENESS')}</div>
+          <div class="stat-label">${t('اكتمال الملف', 'COMPLETENESS')}</div>
           <div class="stat-value">${comp.pct}%</div>
-          <div class="stat-sub">${comp.answered} / ${comp.total} ${t('سؤال مكتمل', 'answered')}</div>
+          <div class="stat-sub mono">${comp.answered} / ${comp.total} ${t('مكتمل', 'answered')}</div>
         </aside>
       </div>
     </section>
@@ -524,30 +618,30 @@ function render() {
         ${navItems}
         ${reviewBtn}
       </nav>
-      <div>${mainContent}</div>
+      <div class="main-column">${mainContent}</div>
     </main>
 
     <section class="signal-footer-band">
       <div class="signal-band-inner">
         <div>
-          <div class="mono" style="font-size:0.72rem;letter-spacing:0.14em;color:rgba(10,10,10,0.75);">DJET SYSTEMS · PERMANENCE BY DESIGN</div>
-          <strong>${t('تحتاج بنية رقمية مصممة للبقاء؟', 'Engineering systems designed to hold.')}</strong>
+          <div class="signal-kicker mono">DJET SYSTEMS · PERMANENCE BY DESIGN</div>
+          <strong>${t('أنظمة خاصة مصممة لتبقى.', 'Some software launches. Some software lasts.')}</strong>
         </div>
         <div class="signal-band-links">
-          <a href="https://djet.online/" target="_blank" rel="noopener" class="btn-band-ink">${t('زيارة موقع DJET Systems', 'Return to djet.online')}</a>
+          <a href="https://djet.online/" target="_blank" rel="noopener noreferrer" class="btn-band-ink">${t('العودة إلى djet.online &#8592;', 'Return to djet.online &#8594;')}</a>
         </div>
       </div>
     </section>
 
     <footer class="site-footer">
       <div class="footer-inner">
-        <img src="./brand/dividers/divider-bars-signal.svg" alt="" class="footer-divider" aria-hidden="true" />
+        <img src="/brand/dividers/divider-bars-signal.svg" alt="" class="footer-divider" aria-hidden="true" />
         <div class="footer-row">
-          <a href="https://djet.online/" target="_blank" rel="noopener">
-            <img src="./brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
+          <a href="https://djet.online/" target="_blank" rel="noopener noreferrer">
+            <img src="/brand/logos/djet-stacked-bone.svg" alt="DJET Systems" class="footer-logo" />
           </a>
-          <div>
-            <p class="mono" style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#F2F0EA;">Permanence by Design · <a href="https://djet.online/" style="color:#FF5A1F;">djet.online</a></p>
+          <div class="footer-meta mono">
+            <p class="footer-motto">Permanence by Design · <a href="https://djet.online/" target="_blank" rel="noopener noreferrer">djet.online</a></p>
           </div>
         </div>
       </div>
@@ -556,12 +650,27 @@ function render() {
     ${state.toast ? `<div class="toast" role="status">${esc(state.toast)}</div>` : ''}
   `;
 
+  applyDomDynamicStyles(comp.pct);
   bindEvents();
+}
+
+function jumpToField(secIdx: number, qid: string) {
+  state.activeStep = secIdx;
+  state.viewAll = false;
+  render();
+  window.setTimeout(() => {
+    const target = document.getElementById(qid);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.focus({ preventScroll: true });
+    }
+  }, 40);
 }
 
 function bindEvents() {
   document.getElementById('btn-toggle-lang')?.addEventListener('click', () => {
     state.lang = state.lang === 'ar' ? 'en' : 'ar';
+    state.langExplicit = true;
     persistDraft();
     render();
   });
@@ -578,6 +687,14 @@ function bindEvents() {
       state.viewAll = false;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-jump-sec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const secIdx = Number(btn.dataset.jumpSec ?? '0');
+      const qid = btn.dataset.jumpQid ?? '';
+      jumpToField(secIdx, qid);
     });
   });
 
@@ -625,16 +742,15 @@ function bindEvents() {
       });
     } else {
       el.addEventListener('input', () => {
-        state.answers[qid] = el.value;
+        state.answers[qid] = cleanControlChars(el.value).slice(0, 4000);
         persistDraft();
-        // Update progress bar subtly without stealing input focus
         const comp = computeCompletion(state.answers);
-        const fill = document.querySelector<HTMLElement>('.progress-fill');
+        const fill = document.getElementById('progress-fill');
         const val = document.querySelector<HTMLElement>('.hero-stat .stat-value');
         const sub = document.querySelector<HTMLElement>('.hero-stat .stat-sub');
-        if (fill) fill.style.width = `${comp.pct}%`;
+        if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, comp.pct / 100)).toFixed(4)})`;
         if (val) val.textContent = `${comp.pct}%`;
-        if (sub) sub.textContent = `${comp.answered} / ${comp.total} ${t('سؤال مكتمل', 'answered')}`;
+        if (sub) sub.textContent = `${comp.answered} / ${comp.total} ${t('مكتمل', 'answered')}`;
       });
     }
   });
@@ -646,7 +762,7 @@ function bindEvents() {
     if (!file) return;
     try {
       state.logo = await analyzeLogoFile(file);
-      showToast(t('تم تحليل الشعار واستخراج الألوان بنجاح', 'Logo analyzed & palette extracted'));
+      showToast(t('تم تحليل الشعار واستخراج الألوان بنجاح', 'Emblem analyzed & palette extracted'));
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Logo error');
     }
@@ -707,15 +823,24 @@ function bindEvents() {
   });
 
   document.getElementById('btn-transmit')?.addEventListener('click', async () => {
-    const comp = computeCompletion(state.answers);
-    if (comp.missingRequired.length > 0) {
+    const validationErr = validateBeforeSubmit();
+    if (validationErr) {
+      state.submitStatus = { kind: 'error', text: validationErr };
+      render();
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (nowMs - state.lastSubmitAt < 3500) {
       state.submitStatus = {
-        kind: 'error',
-        text: t('يرجى إكمال الحقول الإلزامية قبل الإرسال.', 'Please complete all required fields first.'),
+        kind: 'warn',
+        text: t('يرجى الانتظار بضع ثوانٍ قبل إعادة الإرسال.', 'Please wait a moment before transmitting again.'),
       };
       render();
       return;
     }
+    state.lastSubmitAt = nowMs;
+
     state.submitting = true;
     state.submitStatus = null;
     render();
@@ -743,7 +868,106 @@ function bindEvents() {
   });
 }
 
+// Persistent velocity-reactive topology constellation canvas (shared across DJET ecosystem)
+function initTopologyBackdrop() {
+  const canvas = document.getElementById('topology-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  canvas.width = width;
+  canvas.height = height;
+
+  const nodes: Array<{ x: number; y: number; vx: number; vy: number; r: number; depth: number; signal: boolean }> = [];
+  const count = width < 640 ? 24 : 42;
+  const maxDist = width < 640 ? 180 : 250;
+  let lastY = window.scrollY || 0;
+  let scrollVel = 0;
+
+  function seedNodes() {
+    nodes.length = 0;
+    for (let i = 0; i < count; i++) {
+      nodes.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: (Math.random() - 0.5) * 0.24,
+        vy: (Math.random() - 0.5) * 0.24,
+        r: Math.random() * 1.4 + 0.6,
+        depth: Math.random() * 0.4 + 0.15,
+        signal: Math.random() < 0.2,
+      });
+    }
+  }
+
+  window.addEventListener(
+    'scroll',
+    () => {
+      const sy = window.scrollY || 0;
+      scrollVel = scrollVel * 0.72 + (sy - lastY) * 0.28;
+      lastY = sy;
+    },
+    { passive: true },
+  );
+
+  window.addEventListener('resize', () => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    seedNodes();
+  });
+
+  function frame() {
+    ctx!.clearRect(0, 0, width, height);
+    scrollVel *= 0.9;
+    const boost = Math.min(6, Math.abs(scrollVel) * 0.22);
+    const alphaBase = 0.22 + Math.min(0.35, boost * 0.03);
+
+    for (const n of nodes) {
+      n.x += n.vx;
+      n.y += n.vy - scrollVel * n.depth * 0.4;
+      if (n.x < 0) n.x = width;
+      if (n.x > width) n.x = 0;
+      if (n.y < 0) n.y = height;
+      if (n.y > height) n.y = 0;
+
+      ctx!.beginPath();
+      ctx!.arc(n.x, n.y, n.r + boost * 0.25, 0, Math.PI * 2);
+      ctx!.fillStyle = n.signal ? '#FF5A1F' : '#8C8B86';
+      ctx!.fill();
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist < maxDist) {
+          const op = 1 - dist / maxDist;
+          ctx!.beginPath();
+          ctx!.moveTo(a.x, a.y);
+          ctx!.lineTo(b.x, b.y);
+          ctx!.strokeStyle =
+            a.signal || b.signal
+              ? `rgba(255, 90, 31, ${op * (alphaBase + 0.12)})`
+              : `rgba(140, 139, 134, ${op * alphaBase})`;
+          ctx!.lineWidth = 1;
+          ctx!.stroke();
+        }
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  seedNodes();
+  frame();
+}
+
 if (prefill.prefilled) {
   persistDraft();
 }
+initTopologyBackdrop();
 render();

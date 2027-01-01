@@ -85,19 +85,19 @@ export const SECTIONS: Section[] = [
         id: 'approver_name',
         type: 'text',
         label: { ar: 'المسؤول عن اعتماد التصميم النهائي (إن كان شخصاً آخر)', en: 'Final Design & Copy Approver (if different)' },
-        placeholder: { ar: 'الاسم — المنصب — طريقة التواصل', en: 'Name — Role — Contact' },
+        placeholder: { ar: 'الاسم · المنصب · طريقة التواصل', en: 'Name · Role · Contact' },
       },
       {
         id: 'headquarters',
         type: 'text',
         label: { ar: 'المقر الرئيسي ومناطق الخدمة', en: 'HQ Location & Service Areas' },
-        placeholder: { ar: 'مثال: القاهرة الجديدة، مصر — نغطي جميع المحافظات', en: 'e.g. New Cairo, Egypt — Nationwide & GCC' },
+        placeholder: { ar: 'مثال: القاهرة الجديدة، مصر · نغطي جميع المحافظات', en: 'e.g. New Cairo, Egypt · Nationwide & GCC' },
       },
       {
         id: 'founded_year',
         type: 'text',
         label: { ar: 'سنة التأسيس / حجم الفريق', en: 'Year Founded & Team Size' },
-        placeholder: { ar: 'مثال: 2024 — 18 مهندساً وإدارياً', en: 'e.g. 2024 — 18 engineers & staff' },
+        placeholder: { ar: 'مثال: 2024 · 18 مهندساً وإدارياً', en: 'e.g. 2024 · 18 engineers & staff' },
       },
       {
         id: 'working_hours',
@@ -114,7 +114,7 @@ export const SECTIONS: Section[] = [
         label: { ar: 'عرّف بشركتك في جملتين أو ثلاث (ما الذي تقدمونه وما الذي يميزكم؟)', en: 'Short Pitch (2–3 sentences: what you do & what sets you apart)' },
         placeholder: {
           ar: 'حتى لو لم يكن لديكم بروفايل مكتوب بعد، اكتبوا بأسلوبكم البسيط وسنصيغ النص الاحترافي.',
-          en: 'Even if you only have a logo today, write plainly in your own words — we will refine the copy.',
+          en: 'Even if you only have a logo today, write plainly in your own words · we will refine the copy.',
         },
       },
       {
@@ -122,14 +122,14 @@ export const SECTIONS: Section[] = [
         type: 'text',
         wide: true,
         label: { ar: 'الشعار اللفظي / الـ Slogan (إن وجد، أو اكتب: اقترحوا لنا)', en: 'Tagline / Slogan (or write: propose options)' },
-        placeholder: { ar: 'مثال: نُشيّد الدقة بثقة — أو اطلبوا 3 مقترحات منا', en: 'e.g. Engineered for precision — or ask us to propose 3 options' },
+        placeholder: { ar: 'مثال: نُشيّد الدقة بثقة · أو اطلبوا 3 مقترحات منا', en: 'e.g. Engineered for precision · or ask us to propose 3 options' },
       },
       {
         id: 'legal_registration',
         type: 'text',
         wide: true,
         label: { ar: 'السجل التجاري / البطاقة الضريبية / رقم القيد (اختياري للـ Footer والفواتير)', en: 'Commercial Reg / Tax ID / License No. (optional, for footer/legal)' },
-        placeholder: { ar: 'اختياري — اتركه فارغاً إن لم ترغب بإظهاره على الموقع', en: 'Optional — leave blank if not displayed publicly' },
+        placeholder: { ar: 'اختياري · اتركه فارغاً إن لم ترغب بإظهاره على الموقع', en: 'Optional · leave blank if not displayed publicly' },
       },
     ],
   },
@@ -138,7 +138,7 @@ export const SECTIONS: Section[] = [
     code: '02',
     icon: 'palette',
     includeLogoLab: true,
-    title: { ar: 'الهوية البصرية — البناء انطلاقاً من الشعار فقط', en: 'Brand Direction — Building From a Logo Only' },
+    title: { ar: 'الهوية البصرية · البناء انطلاقاً من الشعار فقط', en: 'Brand Direction · Building From a Logo Only' },
     subtitle: {
       ar: 'حتى إن كان لديكم شعار فقط بدون Brand Book، هذه الأسئلة + مستخرج الألوان المباشر تحسم الاتجاه البصري بدقة.',
       en: 'Even when a logo is your only asset, these choices plus the live logo palette extractor lock in your visual system.',
@@ -225,7 +225,7 @@ export const SECTIONS: Section[] = [
         wide: true,
         rows: 3,
         label: { ar: '2–3 مواقع تعجبكم (الرابط + ما الذي أعجبكم في كل موقع؟)', en: '2–3 Reference Websites (URL + what you like about each)' },
-        placeholder: { ar: '1) https://... — أعجبنا ترتيب المشاريع\n2) https://... — أعجبنا بساطة الألوان والحركة', en: '1) https://... — clean grid & spacing\n2) https://... — fast portfolio & hero animation' },
+        placeholder: { ar: '1) https://... · أعجبنا ترتيب المشاريع\n2) https://... · أعجبنا بساطة الألوان والحركة', en: '1) https://... · clean grid & spacing\n2) https://... · fast portfolio & hero animation' },
       },
       {
         id: 'avoid_refs',
@@ -369,7 +369,7 @@ export const SECTIONS: Section[] = [
         label: { ar: 'مدى جاهزية النصوص والمحتوى المكتوب', en: 'Text & Copy Readiness' },
         options: [
           { value: 'ready', label: { ar: 'جاهزة بالعربية والإنجليزية', en: 'Ready in all required languages' } },
-          { value: 'partial', label: { ar: 'لدينا مسودات وتحتاج صياغة وترجمة', en: 'Rough notes ready — needs copywriting/translation' } },
+          { value: 'partial', label: { ar: 'لدينا مسودات وتحتاج صياغة وترجمة', en: 'Rough notes ready · needs copywriting/translation' } },
           { value: 'djet_draft', label: { ar: 'نحتاج أن تصيغ DJET المحتوى بناءً على إجاباتنا', en: 'Need DJET to draft copy from this brief & interview' } },
         ],
       },
@@ -379,8 +379,8 @@ export const SECTIONS: Section[] = [
         label: { ar: 'مدى جاهزية الصور والوسائط', en: 'Photography & Media Readiness' },
         options: [
           { value: 'ready_hd', label: { ar: 'لدينا صور عالية الجودة / رندرات 3D جاهزة', en: 'High-res photos / 3D renders ready' } },
-          { value: 'mixed', label: { ar: 'جزء جاهز ونحتاج صور Stock مؤقتة للباقي', en: 'Partial — use curated stock placeholders until shoot' } },
-          { value: 'need_placeholders', label: { ar: 'لا توجد صور حالياً — ابدأوا بـ Stock احترافي/3D', en: 'None yet — launch with curated stock / 3D visuals' } },
+          { value: 'mixed', label: { ar: 'جزء جاهز ونحتاج صور Stock مؤقتة للباقي', en: 'Partial · use curated stock placeholders until shoot' } },
+          { value: 'need_placeholders', label: { ar: 'لا توجد صور حالياً · ابدأوا بـ Stock احترافي/3D', en: 'None yet · launch with curated stock / 3D visuals' } },
         ],
       },
       {
@@ -388,7 +388,7 @@ export const SECTIONS: Section[] = [
         type: 'radio',
         label: { ar: 'كم عدد المشاريع / العناصر عند الإطلاق؟', en: 'How many portfolio/catalog items at launch?' },
         options: [
-          { value: '0', label: { ar: 'لا يوجد بعد (نضيفها لاحقاً عبر اللوحة)', en: '0 yet — will add via dashboard later' } },
+          { value: '0', label: { ar: 'لا يوجد بعد (نضيفها لاحقاً عبر اللوحة)', en: '0 yet · will add via dashboard later' } },
           { value: '1_6', label: { ar: '1 إلى 6 عناصر رئيسية', en: '1–6 flagship items' } },
           { value: '7_20', label: { ar: '7 إلى 20 عنصراً', en: '7–20 items' } },
           { value: '20_plus', label: { ar: 'أكثر من 20 عنصراً (استيراد Excel/CSV)', en: '20+ items (bulk import preferred)' } },
@@ -526,8 +526,8 @@ export const SECTIONS: Section[] = [
         type: 'radio',
         label: { ar: 'هل لديكم صور مقارنة (رندر 3D مقابل التنفيذ الواقعي)؟', en: 'Do you want Before/After (3D Render vs. Built Reality) sliders?' },
         options: [
-          { value: 'yes_ready', label: { ar: 'نعم، لدينا صور جاهزة', en: 'Yes — assets available' } },
-          { value: 'yes_later', label: { ar: 'نعم، سنرفعها لاحقاً عبر لوحة التحكم', en: 'Yes — will upload later via dashboard' } },
+          { value: 'yes_ready', label: { ar: 'نعم، لدينا صور جاهزة', en: 'Yes · assets available' } },
+          { value: 'yes_later', label: { ar: 'نعم، سنرفعها لاحقاً عبر لوحة التحكم', en: 'Yes · will upload later via dashboard' } },
           { value: 'no', label: { ar: 'لا حاجة لها حالياً', en: 'Not needed' } },
         ],
       },
@@ -538,7 +538,7 @@ export const SECTIONS: Section[] = [
         options: [
           { value: 'yes', label: { ar: 'نعم (لتدوير وتقريب المباني/القطاعات)', en: 'Yes (orbit/zoom/inspect models)' } },
           { value: 'hero_only', label: { ar: 'يكفي شكل 3D تفاعلي خفيف في الـ Hero', en: 'Light interactive 3D hero geometry only' } },
-          { value: 'no', label: { ar: 'لا — صور وفيديوهات عالية الدقة تكفي', en: 'No — crisp photos/renders are enough' } },
+          { value: 'no', label: { ar: 'لا · صور وفيديوهات عالية الدقة تكفي', en: 'No · crisp photos/renders are enough' } },
         ],
       },
       {

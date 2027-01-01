@@ -1,5 +1,17 @@
 import type { LogoAnalysis, LogoSwatch } from './types';
 
+const ALLOWED_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/svg+xml',
+  'image/gif',
+]);
+
+const MAX_LOGO_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_DIM = 8192;
+const MAX_PREVIEW_DIM = 512;
+
 function relativeLuminance(r: number, g: number, b: number): number {
   const ch = [r, g, b].map((v) => {
     const s = v / 255;
@@ -28,17 +40,25 @@ function rgbDist(a: [number, number, number], b: [number, number, number]): numb
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
+function sanitizeFilename(name: string): string {
+  return name.replace(/[^\w.\- ()\u0600-\u06FF]/g, '_').slice(0, 120) || 'logo.png';
+}
+
 /**
- * Pure browser-side logo analyzer: renders uploaded image/SVG to an offscreen canvas,
- * quantizes non-transparent & non-pure-white pixels into up to 6 dominant brand colors,
- * and computes WCAG contrast ratios against DJET Bone (#F2F0EA) and Ink (#0A0A0A).
+ * Pure browser-side logo analyzer: validates file type/size, rasterizes onto
+ * an offscreen canvas (neutralizing embedded SVG scripts and stripping EXIF metadata),
+ * quantizes up to 6 dominant inks, and checks contrast on Bone (#F2F0EA) and Ink (#0A0A0A).
  */
 export async function analyzeLogoFile(file: File): Promise<LogoAnalysis> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Unsupported file type. Upload PNG, JPEG, WebP, or SVG.');
+  const mime = (file.type || '').toLowerCase();
+  if (!ALLOWED_MIME_TYPES.has(mime)) {
+    throw new Error('Unsupported format. Upload PNG, JPEG, WebP, GIF, or SVG.');
+  }
+  if (file.size <= 0 || file.size > MAX_LOGO_BYTES) {
+    throw new Error('Logo file must be under 10 MB.');
   }
 
-  const dataUrl = await new Promise<string>((resolve, reject) => {
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(new Error('Could not read file.'));
@@ -49,20 +69,39 @@ export async function analyzeLogoFile(file: File): Promise<LogoAnalysis> {
     const el = new Image();
     el.onload = () => resolve(el);
     el.onerror = () => reject(new Error('Could not decode image preview.'));
-    el.src = dataUrl;
+    el.src = rawDataUrl;
   });
 
+  const natW = img.naturalWidth || 256;
+  const natH = img.naturalHeight || 256;
+  if (natW <= 0 || natH <= 0 || natW > MAX_IMAGE_DIM || natH > MAX_IMAGE_DIM) {
+    throw new Error('Image dimensions exceed 8192x8192 safety limit.');
+  }
+
+  // Produce a sanitized, EXIF-free raster PNG thumbnail for preview tiles
+  const prevScale = Math.min(1, MAX_PREVIEW_DIM / Math.max(natW, natH));
+  const pw = Math.max(1, Math.round(natW * prevScale));
+  const ph = Math.max(1, Math.round(natH * prevScale));
+  const previewCanvas = document.createElement('canvas');
+  previewCanvas.width = pw;
+  previewCanvas.height = ph;
+  const prevCtx = previewCanvas.getContext('2d');
+  if (!prevCtx) throw new Error('Canvas unavailable.');
+  prevCtx.drawImage(img, 0, 0, pw, ph);
+  const safePreviewDataUrl = previewCanvas.toDataURL('image/png');
+
+  // Downsample to 96x96 for color quantization
   const maxDim = 96;
-  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 96, img.naturalHeight || 96));
-  const w = Math.max(1, Math.round((img.naturalWidth || 96) * scale));
-  const h = Math.max(1, Math.round((img.naturalHeight || 96) * scale));
+  const scale = Math.min(1, maxDim / Math.max(natW, natH));
+  const w = Math.max(1, Math.round(natW * scale));
+  const h = Math.max(1, Math.round(natH * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable.');
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(previewCanvas, 0, 0, w, h);
 
   const pixels = ctx.getImageData(0, 0, w, h).data;
   const buckets = new Map<string, { count: number; sumR: number; sumG: number; sumB: number }>();
@@ -74,7 +113,6 @@ export async function analyzeLogoFile(file: File): Promise<LogoAnalysis> {
     const b = pixels[i + 2];
     const a = pixels[i + 3];
     if (a < 140) continue;
-    // Skip near-white background pixels so actual logo inks stand out
     if (r > 246 && g > 246 && b > 246) continue;
     totalSampled += 1;
     const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
@@ -111,12 +149,12 @@ export async function analyzeLogoFile(file: File): Promise<LogoAnalysis> {
   });
 
   return {
-    fileName: file.name,
-    fileType: file.type || 'image/*',
+    fileName: sanitizeFilename(file.name),
+    fileType: mime,
     fileSizeKb: Math.max(1, Math.round(file.size / 1024)),
-    width: img.naturalWidth || w,
-    height: img.naturalHeight || h,
-    previewDataUrl: dataUrl,
+    width: natW,
+    height: natH,
+    previewDataUrl: safePreviewDataUrl,
     swatches,
   };
 }

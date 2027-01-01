@@ -1,26 +1,31 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DJET Systems · استبيان تأسيس المشاريع الرقمية | Project Discovery Portal</title>
+    <title>DJET Systems · Discovery Portal | intake.djet.online</title>
     <meta
       name="description"
-      content="بوابة DJET Systems لجمع متطلبات الهوية البصرية والمواقع ولوحات التحكم والأنظمة · DJET Systems bilingual client discovery & intake brief."
+      content="DJET Systems client discovery and technical intake portal. Start from your emblem and define operational scope, architecture polarity, and delivery parameters."
     />
 
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any" />
-    <link rel="icon" href="./favicon.ico" sizes="48x48" />
-    <link rel="shortcut icon" href="./favicon-32.png" sizes="32x32" />
-    <link rel="icon" href="./favicon-16.png" sizes="16x16" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="shortcut icon" href="/favicon-32.png" sizes="32x32" />
+    <link rel="icon" href="/favicon-16.png" sizes="16x16" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#0A0A0A" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.web3forms.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
+    />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="DJET Systems" />
     <meta property="og:url" content="https://intake.djet.online/" />
-    <meta property="og:title" content="DJET Systems · Project Discovery & Brand Intake" />
-    <meta property="og:description" content="Start with just a logo. Share your vision, operational scope, and requirements." />
+    <meta property="og:title" content="DJET Systems · Project Discovery &amp; Brand Intake" />
+    <meta property="og:description" content="Define your system. Start from your emblem. Permanence by Design." />
     <meta property="og:image" content="https://intake.djet.online/og-image.png" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
 
@@ -32,6 +37,7 @@
     />
   </head>
   <body>
+    <canvas id="topology-canvas" aria-hidden="true"></canvas>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

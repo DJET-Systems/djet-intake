@@ -7,24 +7,38 @@ export interface SubmitResult {
 }
 
 const WEB3FORMS_KEY = (import.meta.env.VITE_WEB3FORMS_KEY ?? '').trim();
-const CUSTOM_WEBHOOK_URL = (import.meta.env.VITE_INTAKE_WEBHOOK_URL ?? '').trim();
+const RAW_WEBHOOK_URL = (import.meta.env.VITE_INTAKE_WEBHOOK_URL ?? '').trim();
+const CUSTOM_WEBHOOK_URL = /^https:\/\//i.test(RAW_WEBHOOK_URL) ? RAW_WEBHOOK_URL : '';
 export const CONTACT_EMAIL = (import.meta.env.VITE_CONTACT_EMAIL ?? '').trim();
 export const WHATSAPP_NUMBER = (import.meta.env.VITE_WHATSAPP_NUMBER ?? '').replace(/[^\d]/g, '');
+
+const REQUEST_TIMEOUT_MS = 15000;
 
 export function hasLiveRelay(): boolean {
   return Boolean(CUSTOM_WEBHOOK_URL || WEB3FORMS_KEY);
 }
 
 export function triggerFileDownload(filename: string, content: string, mimeType: string): void {
+  const safeName = filename.replace(/[^\w.\-]/g, '_').slice(0, 120) || 'brief.txt';
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = safeName;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? window.setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS) : 0;
+  try {
+    return await fetch(input, { ...init, signal: ctrl ? ctrl.signal : undefined });
+  } finally {
+    if (timer) window.clearTimeout(timer);
+  }
 }
 
 export async function transmitBrief(
@@ -40,16 +54,16 @@ export async function transmitBrief(
     return {
       ok: false,
       mode: 'manual',
-      message: 'No live relay key configured in this build. Use Download .MD / .JSON, Email, or WhatsApp below.',
+      message: 'Manual export mode: use Download .MD / .JSON or Print PDF below.',
     };
   }
 
   const errors: string[] = [];
 
-  // 1. Primary: DJET Google Apps Script relay (Google Sheets + multi-email Gmail; zero CORS preflight)
+  // 1. Primary: DJET Google Apps Script relay (Google Sheets + dual Gmail delivery; zero CORS preflight)
   if (CUSTOM_WEBHOOK_URL) {
     try {
-      const resp = await fetch(CUSTOM_WEBHOOK_URL, {
+      const resp = await fetchWithTimeout(CUSTOM_WEBHOOK_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ ...payload, markdownBrief }),
@@ -67,14 +81,14 @@ export async function transmitBrief(
       return {
         ok: true,
         mode: 'webhook',
-        message: 'Brief saved & emailed to DJET Systems.',
+        message: 'Brief transmitted and archived to DJET Systems.',
       };
     } catch (err) {
-      errors.push(`sheet_relay: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(`relay: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  // 2. Fallback: Web3Forms (FormData per official snippet; runs if Apps Script is unset or fails)
+  // 2. Fallback: Web3Forms (FormData)
   if (WEB3FORMS_KEY) {
     try {
       const comp = String(payload.answers.company_name_en || payload.answers.company_name_ar || 'New Client');
@@ -88,7 +102,7 @@ export async function transmitBrief(
       }
       fd.append('message', markdownBrief);
 
-      const resp = await fetch('https://api.web3forms.com/submit', {
+      const resp = await fetchWithTimeout('https://api.web3forms.com/submit', {
         method: 'POST',
         body: fd,
       });
@@ -102,7 +116,7 @@ export async function transmitBrief(
         message: 'Brief transmitted to DJET Systems.',
       };
     } catch (err) {
-      errors.push(`web3forms: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(`fallback: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
